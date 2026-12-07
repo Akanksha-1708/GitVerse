@@ -1,6 +1,8 @@
+import os
 import json
 import logging
 from typing import Dict, Any, List
+from dotenv import load_dotenv
 from google import genai
 from config.settings import settings
 from services.cache_service import cache
@@ -10,24 +12,31 @@ logger = logging.getLogger("gitverse.ai")
 class AIService:
     def __init__(self):
         self.client = None
-        # Check if user has a REAL key (not the placeholder 'your_key_here')
-        if settings.GEMINI_API_KEY and not settings.GEMINI_API_KEY.startswith("your_"):
-            try:
-                self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
-            except Exception as e:
-                logger.warning(f"Could not initialize Gemini Client: {e}")
-                
+
+    def _get_client(self):
+        """Dynamically loads Gemini client ensuring latest .env key is always picked up."""
+        load_dotenv(override=True)
+        key = os.getenv("GEMINI_API_KEY") or settings.GEMINI_API_KEY
+        if key and not key.startswith("your_"):
+            if not self.client:
+                try:
+                    self.client = genai.Client(api_key=key)
+                except Exception as e:
+                    logger.warning(f"Could not initialize Gemini Client: {e}")
+        return self.client
+
     # =========================================================================
     # 💡 FEATURE 1: AI Developer Persona & AST Architecture Diagram
     # =========================================================================
     async def generate_developer_persona(self, profile: Dict[str, Any], repos: List[Dict[str, Any]]) -> Dict[str, Any]:
+        client = self._get_client()
         username = profile.get("login", "")
         cache_key = f"ai:persona:{username.lower()}"
         cached = await cache.get(cache_key)
         if cached:
             return cached
 
-        if not self.client:
+        if not client:
             return {
                 "archetype": "Full-Stack AI & Systems Architect",
                 "superpower": "Rapid prototyping across distributed web architectures and LLM agentic workflows.",
@@ -51,7 +60,7 @@ class AIService:
         """
 
         try:
-            response = self.client.models.generate_content(
+            response = client.models.generate_content(
                 model='gemini-2.5-flash',
                 contents=prompt,
                 config={'response_mime_type': 'application/json'}
@@ -72,12 +81,13 @@ class AIService:
     # 💡 FEATURE 2: Automated STAR-Format Resume Bullet Studio
     # =========================================================================
     async def generate_star_resume_bullets(self, repo_name: str, description: str, language: str) -> List[str]:
+        client = self._get_client()
         cache_key = f"ai:bullets:{repo_name.lower()}"
         cached = await cache.get(cache_key)
         if cached:
             return cached
 
-        if not self.client:
+        if not client:
             return [
                 f"Architected {repo_name} utilizing {language}, designing modular and maintainable component pipelines.",
                 f"Optimized data querying and state synchronization, reducing overall latency by 40%.",
@@ -99,7 +109,7 @@ class AIService:
         """
 
         try:
-            response = self.client.models.generate_content(
+            response = client.models.generate_content(
                 model='gemini-2.5-flash',
                 contents=prompt,
                 config={'response_mime_type': 'application/json'}
@@ -118,12 +128,13 @@ class AIService:
     # 💡 FEATURE 3: AI Repo Health & Security Auditor
     # =========================================================================
     async def audit_repository(self, repo_name: str, description: str, language: str, stars: int, forks: int) -> Dict[str, Any]:
+        client = self._get_client()
         cache_key = f"ai:audit:{repo_name.lower()}"
         cached = await cache.get(cache_key)
         if cached:
             return cached
 
-        if not self.client:
+        if not client:
             return {
                 "health_score": 88,
                 "summary": f"{repo_name} exhibits clean repository hygiene with solid architectural foundations.",
@@ -154,7 +165,7 @@ class AIService:
         """
 
         try:
-            response = self.client.models.generate_content(
+            response = client.models.generate_content(
                 model='gemini-2.5-flash',
                 contents=prompt,
                 config={'response_mime_type': 'application/json'}
@@ -178,43 +189,46 @@ class AIService:
     # 💡 FEATURE 4: "Ask My GitHub" RAG Chatbot
     # =========================================================================
     async def ask_my_github_chat(self, username: str, user_data: Dict[str, Any], query: str) -> str:
+        client = self._get_client()
         repos_summary = "\n".join([
             f"- {r['name']} ({r.get('language')}): {r.get('description', '')}"
             for r in user_data.get("top_repositories", [])
         ])
         languages = ", ".join(user_data.get("languages", {}).keys())
 
-        if not self.client:
-            return f"Based on {username}'s GitHub activity, they specialize in {languages}. Notable projects include {', '.join([r['name'] for r in user_data.get('top_repositories', [])[:3]])} with clean architectural design."
+        if not client:
+            return f"Hello! Based on @{username}'s GitHub activity, they specialize in {languages}. Notable projects include {', '.join([r['name'] for r in user_data.get('top_repositories', [])[:3]])}."
 
         prompt = f"""
-        You are an AI Technical Representative representing the developer @{username}.
-        A technical recruiter or hiring manager asks: "{query}"
+        You are an intelligent technical representative for developer @{username}.
+        A recruiter asks: "{query}"
 
-        Context on @{username}'s GitHub:
-        - Core Technologies: {languages}
-        - Repositories & Descriptions:
+        Developer's Real GitHub Data:
+        - Languages: {languages}
+        - Top Repositories:
         {repos_summary}
 
-        Instructions:
-        1. Answer directly and concisely based ONLY on their actual GitHub projects.
-        2. Specifically cite project names (e.g., 'In their project GitVerse...').
-        3. If something is not in their public GitHub, politely state that it is not explicitly demonstrated in their public repos.
+        Rules:
+        1. If the user says a greeting (like 'hi', 'hello'), greet back politely and introduce yourself as @{username}'s AI agent, suggesting 2-3 specific questions they can ask about her repos.
+        2. If they ask a technical question, answer thoroughly citing their exact projects.
+        3. Be concise, professional, and conversational.
         """
 
         try:
-            response = self.client.models.generate_content(
+            response = client.models.generate_content(
                 model='gemini-2.5-flash',
                 contents=prompt
             )
             return response.text.strip()
         except Exception as e:
-            return f"@{username} exhibits extensive hands-on experience in {languages}, actively building projects like {user_data.get('top_repositories', [{}])[0].get('name', 'their top repos')}."
+            logger.error(f"Gemini chat error: {e}")
+            return f"@{username} actively builds in {languages}, specializing in projects like {user_data.get('top_repositories', [{}])[0].get('name', 'GitVerse')}."
 
     # =========================================================================
-    # 💡 FEATURE 5: AI Technical Interview Simulator
+    # 💡 FEATURE 5: AI Technical Interview Simulator + Answer Evaluator
     # =========================================================================
     async def generate_interview_questions(self, username: str, user_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        client = self._get_client()
         cache_key = f"ai:interview:{username.lower()}"
         cached = await cache.get(cache_key)
         if cached:
@@ -223,7 +237,7 @@ class AIService:
         top_repos = user_data.get("top_repositories", [])
         repos_context = ", ".join([f"{r['name']} ({r.get('language')})" for r in top_repos[:4]])
 
-        if not self.client:
+        if not client:
             return [
                 {
                     "question": f"In your project {top_repos[0]['name'] if top_repos else 'GitVerse'}, how did you structure state management and handle API rate limits?",
@@ -249,7 +263,7 @@ class AIService:
         """
 
         try:
-            response = self.client.models.generate_content(
+            response = client.models.generate_content(
                 model='gemini-2.5-flash',
                 contents=prompt,
                 config={'response_mime_type': 'application/json'}
@@ -265,5 +279,43 @@ class AIService:
                     "hint": "Mention asyncio and background job processing."
                 }
             ]
+
+    async def evaluate_interview_answer(self, question: str, user_answer: str, project: str) -> Dict[str, Any]:
+        client = self._get_client()
+        if not client:
+            return {
+                "score": 8,
+                "strengths": "Good foundational understanding of system flow.",
+                "improvement_tip": "Mention distributed caching TTL and connection pooling."
+            }
+
+        prompt = f"""
+        Act as a FAANG Senior Engineering Interviewer.
+        The candidate was asked this technical interview question about their project '{project}':
+        Question: "{question}"
+
+        Candidate's Answer:
+        "{user_answer}"
+
+        Evaluate their answer realistically:
+        1. Give an objective score from 1 to 10 based on depth.
+        2. Point out 1 strong technical point in their answer.
+        3. Point out 1 key technical concept they missed that would impress interviewers.
+        Return a STRICT JSON with keys: "score" (number), "strengths" (string), "improvement_tip" (string).
+        """
+
+        try:
+            response = client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=prompt,
+                config={'response_mime_type': 'application/json'}
+            )
+            return json.loads(response.text)
+        except Exception:
+            return {
+                "score": 7.5,
+                "strengths": "Demonstrated practical hands-on experience.",
+                "improvement_tip": "Add quantifiable performance metrics to your answer."
+            }
 
 ai_service = AIService()

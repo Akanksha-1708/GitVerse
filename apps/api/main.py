@@ -116,3 +116,16 @@ async def get_interview_prep(username: str):
         return {"success": True, "questions": questions}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+class AnswerEvaluationRequest(BaseModel):
+    question: str
+    user_answer: str
+    project: str
+
+@app.post("/api/ai/evaluate-answer")
+async def evaluate_interview_answer(req: AnswerEvaluationRequest):
+    try:
+        evaluation = await ai_service.evaluate_interview_answer(req.question, req.user_answer, req.project)
+        return {"success": True, "evaluation": evaluation}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
