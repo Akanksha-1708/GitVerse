@@ -10,12 +10,13 @@ logger = logging.getLogger("gitverse.ai")
 class AIService:
     def __init__(self):
         self.client = None
-        if settings.GEMINI_API_KEY:
+        # Check if user has a REAL key (not the placeholder 'your_key_here')
+        if settings.GEMINI_API_KEY and not settings.GEMINI_API_KEY.startswith("your_"):
             try:
                 self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
             except Exception as e:
                 logger.warning(f"Could not initialize Gemini Client: {e}")
-
+                
     # =========================================================================
     # 💡 FEATURE 1: AI Developer Persona & AST Architecture Diagram
     # =========================================================================
