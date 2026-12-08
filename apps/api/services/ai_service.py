@@ -1,7 +1,7 @@
 import os
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 from google import genai
 from config.settings import settings
@@ -188,7 +188,13 @@ class AIService:
     # =========================================================================
     # 💡 FEATURE 4: "Ask My GitHub" RAG Chatbot
     # =========================================================================
-    async def ask_my_github_chat(self, username: str, user_data: Dict[str, Any], query: str) -> str:
+    async def ask_my_github_chat(
+        self,
+        username: str,
+        user_data: Dict[str, Any],
+        query: str,
+        history: Optional[List[Dict[str, str]]] = None
+    ) -> str:
         client = self._get_client()
         repos_summary = "\n".join([
             f"- {r['name']} ({r.get('language')}): {r.get('description', '')}"
@@ -199,19 +205,33 @@ class AIService:
         if not client:
             return f"Hello! Based on @{username}'s GitHub activity, they specialize in {languages}. Notable projects include {', '.join([r['name'] for r in user_data.get('top_repositories', [])[:3]])}."
 
+        # Format recent conversation turns for memory
+        history_text = ""
+        if history:
+            recent_turns = history[-10:]
+            history_text = "\n".join([
+                f"{msg.get('sender', 'User')}: {msg.get('text', '')}"
+                for msg in recent_turns
+            ])
+
         prompt = f"""
         You are an intelligent technical representative for developer @{username}.
-        A recruiter asks: "{query}"
 
         Developer's Real GitHub Data:
         - Languages: {languages}
         - Top Repositories:
         {repos_summary}
 
+        Previous Conversation History (use this to maintain context and resolve pronouns like 'it', 'that project', 'this'):
+        {history_text if history_text else "No previous messages in this session."}
+
+        Current Question from Recruiter: "{query}"
+
         Rules:
-        1. If the user says a greeting (like 'hi', 'hello'), greet back politely and introduce yourself as @{username}'s AI agent, suggesting 2-3 specific questions they can ask about her repos.
-        2. If they ask a technical question, answer thoroughly citing their exact projects.
-        3. Be concise, professional, and conversational.
+        1. ALWAYS check the Previous Conversation History first! If the user asks a follow-up like "is it complete?" or "tell me more", answer specifically about the project/topic discussed in the previous messages.
+        2. If the user says a greeting (like 'hi', 'hello'), greet back politely and suggest 2-3 specific topics they can ask about @{username}'s repos.
+        3. Answer based ONLY on their actual GitHub data, citing exact repository names.
+        4. Be concise, natural, and conversational.
         """
 
         try:
@@ -227,39 +247,72 @@ class AIService:
     # =========================================================================
     # 💡 FEATURE 5: AI Technical Interview Simulator + Answer Evaluator
     # =========================================================================
-    async def generate_interview_questions(self, username: str, user_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    async def generate_interview_questions(
+        self,
+        username: str,
+        user_data: Dict[str, Any],
+        repo_name: Optional[str] = None,
+        exclude_questions: Optional[List[str]] = None
+    ) -> List[Dict[str, Any]]:
         client = self._get_client()
-        cache_key = f"ai:interview:{username.lower()}"
-        cached = await cache.get(cache_key)
-        if cached:
-            return cached
-
         top_repos = user_data.get("top_repositories", [])
-        repos_context = ", ".join([f"{r['name']} ({r.get('language')})" for r in top_repos[:4]])
+        exclude_list = exclude_questions or []
+
+        # Filter to specific repository if user selected one
+        target_repos = top_repos
+        if repo_name and repo_name != "ALL":
+            matched = [r for r in top_repos if r.get("name", "").lower() == repo_name.lower()]
+            if matched:
+                target_repos = matched
+
+        repos_context = "\n".join([
+            f"- {r['name']} (Language: {r.get('language')}, Stars: {r.get('stars')}, Description: {r.get('description')})"
+            for r in target_repos[:5]
+        ])
 
         if not client:
+            target_name = target_repos[0]["name"] if target_repos else "GitVerse"
             return [
                 {
-                    "question": f"In your project {top_repos[0]['name'] if top_repos else 'GitVerse'}, how did you structure state management and handle API rate limits?",
-                    "project": top_repos[0]['name'] if top_repos else "GitVerse",
-                    "hint": "Discuss Redis in-memory caching and async HTTP request pooling."
+                    "question": f"In {target_name}, how did you design the core architecture and handle edge cases or errors?",
+                    "project": target_name,
+                    "hint": "Discuss separation of concerns, error boundaries, and state/API handling."
                 },
                 {
-                    "question": "How do you ensure zero-downtime container deployments when updating backend microservices?",
-                    "project": "System Architecture",
-                    "hint": "Highlight multi-stage Docker builds and health checks."
+                    "question": f"If traffic to {target_name} grew 100x tomorrow, what bottlenecks would appear first and how would you scale them?",
+                    "project": target_name,
+                    "hint": "Mention caching, async I/O, rate limiting, and database indexing."
                 }
             ]
 
-        prompt = f"""
-        Act as a FAANG Hiring Manager preparing for a technical interview with @{username}.
-        Based on their actual projects: {repos_context}.
+        exclude_block = ""
+        if exclude_list:
+            joined = "\n".join([f"- {q}" for q in exclude_list])
+            exclude_block = f"""
+        IMPORTANT: Do NOT repeat or rephrase any of these already-asked questions:
+        {joined}
+        Generate 3 COMPLETELY DIFFERENT, deeper questions covering new technical angles (e.g., testing, security, edge cases, scalability, data flow).
+        """
 
-        Generate 3 technical system design and architectural interview questions that directly test their decisions on these projects.
-        Return a STRICT JSON array of objects with keys:
-        - "question": The technical question
-        - "project": The specific project referenced
-        - "hint": A brief guidance tip on what a good answer covers
+        focus_instruction = (
+            f"Focus ALL 3 questions specifically on the repository '{repo_name}'."
+            if repo_name and repo_name != "ALL"
+            else "Distribute the 3 questions across different repositories listed above."
+        )
+
+        prompt = f"""
+        Act as a FAANG Senior Engineering Interviewer conducting a live technical viva with @{username}.
+        Target Repositories:
+        {repos_context}
+
+        {focus_instruction}
+        {exclude_block}
+
+        Generate 3 realistic, specific technical interview questions tailored to the actual tech stack and description of these repositories.
+        Return a STRICT JSON array of 3 objects with keys:
+        - "question": The specific technical interview question
+        - "project": The exact repository name this question is about
+        - "hint": A concise tip on what key concepts a strong answer should cover
         """
 
         try:
@@ -268,15 +321,15 @@ class AIService:
                 contents=prompt,
                 config={'response_mime_type': 'application/json'}
             )
-            questions = json.loads(response.text)
-            await cache.set(cache_key, questions, ttl=86400)
-            return questions
-        except Exception:
+            return json.loads(response.text)
+        except Exception as e:
+            logger.error(f"Interview question generation error: {e}")
+            fallback_name = target_repos[0]["name"] if target_repos else "GitVerse"
             return [
                 {
-                    "question": f"In your project {top_repos[0]['name']}, how did you manage asynchronous tasks without blocking the main event loop?",
-                    "project": top_repos[0]['name'],
-                    "hint": "Mention asyncio and background job processing."
+                    "question": f"In {fallback_name}, how did you structure the core components and manage external API/data flow?",
+                    "project": fallback_name,
+                    "hint": "Explain data flow, state management, and failure handling."
                 }
             ]
 

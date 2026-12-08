@@ -1,4 +1,5 @@
 import time
+from typing import List, Dict, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from services.github_service import github_service
@@ -46,6 +47,7 @@ class AuditRequest(BaseModel):
 class ChatRequest(BaseModel):
     username: str
     query: str
+    history: List[Dict[str, str]] = []
 
 # Base Endpoints
 @app.get("/health")
@@ -102,11 +104,11 @@ async def audit_repository(req: AuditRequest):
 async def ask_my_github(req: ChatRequest):
     try:
         user_data = await github_service.calculate_developer_analytics(req.username)
-        reply = await ai_service.ask_my_github_chat(req.username, user_data, req.query)
+        reply = await ai_service.ask_my_github_chat(req.username, user_data, req.query, req.history)
         return {"success": True, "reply": reply}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
+    
 # 💡 Feature 5: AI Interview Simulator
 @app.get("/api/ai/interview-prep/{username}")
 async def get_interview_prep(username: str):
@@ -127,5 +129,24 @@ async def evaluate_interview_answer(req: AnswerEvaluationRequest):
     try:
         evaluation = await ai_service.evaluate_interview_answer(req.question, req.user_answer, req.project)
         return {"success": True, "evaluation": evaluation}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class InterviewPrepRequest(BaseModel):
+    username: str
+    repo_name: Optional[str] = None
+    exclude_questions: List[str] = []
+
+@app.post("/api/ai/interview-prep")
+async def generate_custom_interview_prep(req: InterviewPrepRequest):
+    try:
+        user_data = await github_service.calculate_developer_analytics(req.username)
+        questions = await ai_service.generate_interview_questions(
+            req.username,
+            user_data,
+            repo_name=req.repo_name,
+            exclude_questions=req.exclude_questions,
+        )
+        return {"success": True, "questions": questions}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
