@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { DeveloperAnalytics } from "@/types";
 import {
   Search, Star, BookOpen, ExternalLink, Zap, ShieldCheck,
   Sparkles, FileText, ShieldAlert, MessageSquare, BrainCircuit,
-  Copy, Check, Send, Award, AlertTriangle
+  Copy, Check, Send, Award, AlertTriangle, PlusCircle, Trash2
 } from "lucide-react";
 import Link from "next/link";
 
@@ -59,7 +59,17 @@ export default function HomePage() {
   const [aiLoading, setAiLoading] = useState(false);
   const [evaluatingIdx, setEvaluatingIdx] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [interviewRepo, setInterviewRepo] = useState<string>("ALL");
+  const [loadingMoreQuestions, setLoadingMoreQuestions] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
+  // Auto-scroll chat to bottom like ChatGPT whenever messages or loading changes
+  useEffect(() => {
+    if (activeTab === "chat") {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages, aiLoading, activeTab]);
+  
   const fetchProfile = async () => {
     const cleanUser = username.trim();
     if (!cleanUser) return;
@@ -71,6 +81,7 @@ export default function HomePage() {
     setBullets([]);
     setAuditData(null);
     setChatMessages([]);
+    setInterviewRepo("ALL");
     setInterviewQuestions([]);
     setUserAnswers({});
     setEvaluations({});
@@ -163,6 +174,7 @@ export default function HomePage() {
     const query = (customQuery ?? chatQuery).trim();
     if (!query || !data) return;
 
+    const historySnapshot = chatMessages.slice(-10);
     if (!customQuery) setChatQuery("");
     setChatMessages((prev) => [...prev, { sender: "You", text: query }]);
     setAiLoading(true);
@@ -171,7 +183,11 @@ export default function HomePage() {
       const res = await fetch("http://localhost:8000/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: data.username, query }),
+        body: JSON.stringify({
+          username: data.username,
+          query,
+          history: historySnapshot,
+        }),
       });
       const json = await res.json();
       if (json.success) {
@@ -186,12 +202,38 @@ export default function HomePage() {
     }
   };
 
-  const loadInterviewPrep = async (user: string) => {
+  const loadInterviewPrep = async (
+    user: string,
+    repoName: string = "ALL",
+    append: boolean = false
+  ) => {
+    if (append) {
+      setLoadingMoreQuestions(true);
+    } else {
+      setInterviewRepo(repoName);
+      setInterviewQuestions([]);
+      setUserAnswers({});
+      setEvaluations({});
+    }
+
     try {
-      const res = await fetch(`http://localhost:8000/api/ai/interview-prep/${encodeURIComponent(user)}`);
+      const excludeQuestions = append ? interviewQuestions.map((q) => q.question) : [];
+      const res = await fetch("http://localhost:8000/api/ai/interview-prep", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: user,
+          repo_name: repoName === "ALL" ? null : repoName,
+          exclude_questions: excludeQuestions,
+        }),
+      });
       const json = await res.json();
-      if (json.success) setInterviewQuestions(json.questions);
-    } catch {}
+      if (json.success) {
+        setInterviewQuestions((prev) => (append ? [...prev, ...json.questions] : json.questions));
+      }
+    } catch {} finally {
+      setLoadingMoreQuestions(false);
+    }
   };
 
   const submitAnswer = async (index: number, question: string, project: string) => {
@@ -400,6 +442,15 @@ export default function HomePage() {
                             className="px-2.5 py-1 rounded bg-amber-600/20 text-amber-300 hover:bg-amber-600 hover:text-white transition text-[11px] font-medium"
                           >
                             Audit Quality
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveTab("interview");
+                              loadInterviewPrep(data.username, repo.name, false);
+                            }}
+                            className="px-2.5 py-1 rounded bg-cyan-600/20 text-cyan-300 hover:bg-cyan-600 hover:text-white transition text-[11px] font-medium"
+                          >
+                            Interview Prep
                           </button>
                         </div>
                       </div>
@@ -629,9 +680,19 @@ export default function HomePage() {
           {/* TAB 5: "ASK MY GITHUB" CHATBOT */}
           {activeTab === "chat" && (
             <div className="glass p-6 rounded-2xl space-y-4">
-              <div>
-                <h3 className="text-lg font-bold text-white">&quot;Ask My GitHub&quot; RAG Recruiter Bot</h3>
-                <p className="text-xs text-gray-400">Ask any technical question about @{data.username}&apos;s skills, repos, and architectural decisions.</p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-lg font-bold text-white">&quot;Ask My GitHub&quot; RAG Recruiter Bot</h3>
+                  <p className="text-xs text-gray-400">Conversational AI with session memory for @{data.username}&apos;s repos.</p>
+                </div>
+                {chatMessages.length > 0 && (
+                  <button
+                    onClick={() => setChatMessages([])}
+                    className="px-2.5 py-1 rounded-lg bg-[#191a2e] hover:bg-red-950/60 border border-gray-700 text-gray-300 hover:text-red-300 text-[11px] flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear Chat
+                  </button>
+                )}
               </div>
 
               {/* Quick Suggestion Chips */}
@@ -652,7 +713,7 @@ export default function HomePage() {
                 ))}
               </div>
 
-              <div className="h-64 overflow-y-auto space-y-3 bg-[#0f101d] p-4 rounded-xl border border-gray-800 text-xs">
+              <div className="h-80 overflow-y-auto space-y-3 bg-[#0f101d] p-4 rounded-xl border border-gray-800 text-xs">
                 {chatMessages.length === 0 && (
                   <div className="text-center text-gray-500 py-14 leading-relaxed">
                     Ask a question below or click one of the quick recruiter prompts above!
@@ -667,6 +728,7 @@ export default function HomePage() {
                 {aiLoading && (
                   <div className="text-xs text-indigo-400 animate-pulse">Gemini is analyzing repositories...</div>
                 )}
+                <div ref={chatEndRef} />
               </div>
 
               <div className="flex gap-2">
@@ -692,9 +754,24 @@ export default function HomePage() {
           {/* TAB 6: INTERACTIVE AI INTERVIEW SIMULATOR */}
           {activeTab === "interview" && (
             <div className="glass p-6 rounded-2xl space-y-5">
-              <div className="border-b border-gray-800 pb-3">
-                <h3 className="text-lg font-bold text-white">Live AI Technical Interview Simulator</h3>
-                <p className="text-xs text-gray-400">Questions derived from @{data.username}&apos;s repositories. Type your answer and let Gemini grade your response!</p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-800 pb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Live AI Technical Interview Simulator</h3>
+                  <p className="text-xs text-gray-400">Practice viva questions for a specific repository or across @{data.username}&apos;s full profile.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-gray-400">Target Repo:</span>
+                  <select
+                    value={interviewRepo}
+                    onChange={(e) => loadInterviewPrep(data.username, e.target.value, false)}
+                    className="bg-[#18192c] border border-gray-700 text-white text-xs px-3 py-1.5 rounded-lg focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="ALL">All Top Repositories</option>
+                    {data.top_repositories.map((r) => (
+                      <option key={r.name} value={r.name}>{r.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="space-y-6">
@@ -743,6 +820,19 @@ export default function HomePage() {
                   ))
                 )}
               </div>
+
+              {interviewQuestions.length > 0 && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    onClick={() => loadInterviewPrep(data.username, interviewRepo, true)}
+                    disabled={loadingMoreQuestions}
+                    className="px-4 py-2 rounded-xl bg-[#191a2e] hover:bg-indigo-600 border border-indigo-500/40 text-indigo-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition disabled:opacity-50"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                    {loadingMoreQuestions ? "Generating 3 Fresh Questions..." : "Generate More Questions (+3 New)"}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
