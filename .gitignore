@@ -17,6 +17,13 @@ out/
 build/
 dist/
 
+# Next.js build
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
 # Environment variables (NEVER COMMIT REAL SECRETS)
 .env
 .env.local
