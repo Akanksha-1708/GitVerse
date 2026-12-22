@@ -1,274 +1,197 @@
-# GitVerse 🌌
+# GitVerse 2.0 🌌
 
-**Explore GitHub. Visualize Your Work. Showcase Your Code.**
+**AI-powered GitHub developer analytics and portfolio platform.**
 
-GitVerse is a web-based GitHub profile analytics tool that allows users to explore public GitHub profiles, compare developers, visualize repository statistics, and generate a downloadable portfolio using GitHub profile data.
+Enter a GitHub username to see its profile metrics and top repositories, then use Gemini to draft resume bullets, review a project, chat about the developer's work, or practise interview questions. Every profile also gets a shareable portfolio page that can be saved as a PDF.
 
-The project uses the GitHub REST API to retrieve profile and repository information and presents it through an interactive dashboard with charts and profile cards.
+## Features
 
----
-
-## ✨ Features
-
-### 1. GitHub Profile Search
-- Search for any GitHub user using their username.
-- Retrieve public profile information directly from the GitHub API.
-- Display profile picture, name, username, and bio.
-- View important statistics:
-  - Total public repositories
-  - Followers
-  - Following
-  - Total stars across the retrieved repositories
-- Display the user's location and website when available.
-
-### 2. Compare GitHub Profiles
-- Compare two GitHub users using the Compare option.
-- View both developers' profile cards together.
-- Analyze combined programming language usage.
-- Compare repository performance through star analytics.
-- View top repositories from both users.
-
-### 3. Repository Analytics
-GitVerse transforms repository information into visual insights.
-
-**Language Usage**
-- Displays the distribution of programming languages used across repositories.
-- Uses a pie chart to represent language statistics.
-- Helps understand a developer's programming language preferences.
-
-**Repository Star Analytics**
-- Displays the most-starred repositories.
-- Uses a horizontal bar chart to visualize repository stars.
-- Makes it easier to identify popular projects.
-
-### 4. Top Repositories
-Explore the most-starred repositories with information such as:
-- Repository name
-- Repository description
-- Stars
-- Forks
-- Primary programming language
-
-Repository names also link directly to their respective GitHub pages.
-
-### 5. Portfolio Generator
-GitVerse can generate a downloadable HTML portfolio using the searched GitHub profile.
-
-The generated portfolio includes:
-- Developer name and GitHub username
-- Profile picture
-- Bio
-- Followers and public repository count
-- Top programming languages
-- Top repositories with descriptions and star counts
-
-The generated portfolio is downloaded as an HTML file and can be opened directly in a browser.
-
-### 6. Animated Landing Page
-- Dedicated landing page introducing GitVerse.
-- GSAP-powered entrance animations.
-- Navigation to the analytics dashboard through the Enter button.
-
----
-
-## 🛠️ Tech Stack
-
-| Technology | Purpose |
+| Feature | What it does |
 |---|---|
-| HTML5 | Structure of the application |
-| CSS3 | Styling, layout, and responsive presentation |
-| JavaScript | Application logic and API integration |
-| GitHub REST API | Fetching public GitHub profile and repository data |
-| Chart.js | Language and repository analytics |
-| GSAP | Landing page animations |
-| Google Fonts | Space Mono typography |
+| **Overview** | Repositories, stars, forks, followers, language breakdown and the top 6 repositories by stars |
+| **Developer Persona** | An archetype, a key strength, growth suggestions and Mermaid diagram source |
+| **Resume Bullets** | Drafts 3 STAR-style bullets for a chosen repository |
+| **Repo Audit** | A health score, checklist, suggested improvements and a README template |
+| **Ask My GitHub** | Chat about the developer's top repositories, using the last 10 messages as context |
+| **Interview Simulator** | Project-specific questions, with a score and feedback on your answers |
+| **Portfolio page** | A page at `/p/<username>` with link sharing and print-to-PDF |
 
----
+> **About the AI output:** Gemini sees repository metadata (names, descriptions, languages, stars, forks), not source code. Treat audit results as suggestions, not a security scan. Check every resume bullet and replace any metric you cannot prove.
+>
+> Without a `GEMINI_API_KEY`, or if a Gemini call fails, the AI features return fixed placeholder text.
 
-## 🏗️ Project Structure
+## Tech Stack
 
-```text
-GitVerse/
-│
-├── index.html          # Landing page
-├── index.css           # Landing page styling
-├── index.js            # GSAP landing page animations
-│
-├── dashboard.html      # Main analytics dashboard
-├── dashboard.css       # Dashboard styling
-├── dashboard.js        # API integration and application logic
-│
-└── README.md           # Project documentation
+- **Frontend:** Next.js 15, React 19, TypeScript, Tailwind CSS, Lucide icons
+- **Backend:** Python 3.11, FastAPI, HTTPX, Pydantic
+- **AI:** Google Gemini 2.5 Flash
+- **Caching:** In-memory, with optional Redis
+- **DevOps:** Docker Compose, GitHub Actions, Terraform (AWS)
+
+## Architecture
+
+```mermaid
+graph LR
+    B[Browser] --> W[Next.js web :3000]
+    B --> A[FastAPI :8000]
+    W -->|portfolio page| A
+    A --> G[GitHub REST API]
+    A --> AI[Gemini API]
+    A --> C[(Memory / Redis cache)]
 ```
 
----
+## How It Works
 
-## ⚙️ Getting Started
+1. You enter a username on the dashboard.
+2. The API fetches the profile and up to 100 owned repositories from GitHub in parallel.
+3. It totals stars and forks, counts primary languages and picks the top 6 repositories by stars.
+4. Results are cached in memory and, when available, Redis.
+5. The dashboard shows the analytics and requests the persona, resume bullets, audit and interview questions.
+6. Gemini receives repository metadata and returns text or JSON, which the UI displays.
 
-GitVerse is a frontend-only project. It does not require a backend, database, or package installation.
+The API adds an `X-Response-Time-Ms` header to responses.
 
-### Prerequisites
+## Project Structure
 
-- A modern web browser
-- Internet connection to access the GitHub API and external libraries
+```text
+gitverse/
+├── apps/
+│   ├── api/                  # FastAPI backend
+│   │   ├── main.py           # Routes
+│   │   ├── config/           # Environment settings
+│   │   └── services/         # GitHub, Gemini and cache logic
+│   └── web/                  # Next.js frontend
+│       └── src/
+│           ├── app/          # Dashboard and /p/[username]
+│           ├── components/
+│           └── types/
+├── infra/main.tf             # AWS resource definitions
+├── legacy/                   # Original HTML/CSS/JS version
+├── .github/workflows/        # CI pipeline
+└── docker-compose.yml
+```
 
-### 1. Clone the Repository
+## Getting Started
+
+### Environment variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `GITHUB_TOKEN` | Recommended | Raises GitHub API rate limits |
+| `GEMINI_API_KEY` | For AI features | Get one from Google AI Studio |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | No | Defaults to `localhost:6379` |
+
+If you copy `.env.example`, **replace or empty the placeholder `GITHUB_TOKEN`**. Leaving it in sends an invalid token to GitHub and profile lookups fail.
+
+### Option 1: Docker Compose
 
 ```bash
 git clone https://github.com/Akanksha-1708/GitVerse.git
+cd GitVerse
+cp .env.example .env        # Windows cmd: copy .env.example .env
+# add your keys to .env
+docker compose up --build
 ```
 
-### 2. Navigate to the Project Directory
+Open http://localhost:3000.
+
+### Option 2: Run locally
+
+You need Python 3.11+ and Node.js 22. Redis is optional.
+
+**Backend**
 
 ```bash
-cd GitVerse
+cd apps/api
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp ../../.env.example .env  # Windows cmd: copy ..\..\.env.example .env
+# add your keys to .env
+uvicorn main:app --reload --port 8000
 ```
 
-### 3. Run the Application
+**Frontend** (in a second terminal)
 
-Open `index.html` in your browser.
-
-Alternatively, use the Live Server extension in VS Code:
-
-1. Open the GitVerse folder in VS Code.
-2. Install the Live Server extension if it is not already installed.
-3. Right-click `index.html`.
-4. Select **Open with Live Server**.
-
-### 4. Explore GitVerse
-
-1. Click **Enter** on the landing page.
-2. Enter a GitHub username.
-3. Click **Search** to view profile information and analytics.
-4. Enable **Compare** and enter a second username to compare profiles.
-5. Click **Generate Portfolio** to download an HTML portfolio.
-
----
-
-## 🔄 How It Works
-
-GitVerse follows a simple frontend-based workflow:
-
-```text
-        User Opens GitVerse
-                |
-                v
-          Landing Page
-                |
-                v
-         Analytics Dashboard
-                |
-                v
-       Enter GitHub Username
-                |
-                v
-       GitHub REST API Requests
-                |
-          +-----+-----+
-          |           |
-          v           v
-      User Data   Repository Data
-          |           |
-          +-----+-----+
-                |
-                v
-        Data Processing
-                |
-       +--------+--------+
-       |        |        |
-       v        v        v
-    Profile  Analytics  Top Repos
-     Cards     Charts
-                |
-                v
-       Generate HTML Portfolio
-                |
-                v
-        Download Portfolio
+```bash
+cd apps/web
+npm ci
+npm run dev
 ```
 
-### Data Processing
+Open http://localhost:3000. API docs are at http://localhost:8000/docs.
 
-The application retrieves two types of information from GitHub:
+## API Reference
 
-- **User endpoint:** Fetches public profile information.
-- **Repositories endpoint:** Fetches up to 100 owned repositories, sorted by recently updated.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Health check |
+| GET | `/api/developer/{username}` | Profile analytics |
+| GET | `/api/ai/persona/{username}` | Developer persona |
+| POST | `/api/ai/resume-bullets` | Resume bullets |
+| POST | `/api/ai/repo-audit` | Repository review |
+| POST | `/api/ai/chat` | Chat about a developer |
+| GET, POST | `/api/ai/interview-prep` | Interview questions (GET takes `/{username}`) |
+| POST | `/api/ai/evaluate-answer` | Score an answer |
 
-JavaScript processes the retrieved data to calculate language distribution, total stars, and top repositories.
+### Example requests
 
-Chart.js then visualizes the processed information.
+```bash
+curl http://localhost:8000/api/developer/Akanksha-1708
+```
 
----
+```bash
+curl -X POST http://localhost:8000/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"username": "Akanksha-1708", "query": "Summarize the top projects", "history": []}'
+```
 
-## 🌐 API Integration
-
-GitVerse uses the GitHub REST API.
-
-**Endpoints used:**
-
-| Endpoint | Purpose |
+| Endpoint | JSON body |
 |---|---|
-| `GET /users/{username}` | Fetch GitHub profile information |
-| `GET /users/{username}/repos` | Fetch public repositories |
+| `resume-bullets` | `repo_name`, `description`, `language` |
+| `repo-audit` | `repo_name`, `description`, `language`, `stars`, `forks` |
+| `chat` | `username`, `query`, `history` |
+| `interview-prep` (POST) | `username`, `repo_name` (optional), `exclude_questions` |
+| `evaluate-answer` | `question`, `user_answer`, `project` |
 
-Official documentation:
+## Troubleshooting
 
-[GitHub REST API Documentation](https://docs.github.com/en/rest)
+| Problem | What to check |
+|---|---|
+| Profile lookup fails | Remove the placeholder `GITHUB_TOKEN`, or check you have not hit GitHub's rate limit |
+| AI answers look generic or repeat | `GEMINI_API_KEY` is missing or the Gemini call failed; check the API logs |
+| Dashboard cannot reach the API | The backend must be running on port 8000 |
 
-**Note:** GitVerse currently retrieves public GitHub data without authentication. GitHub applies API rate limits to unauthenticated requests, so repeated searches may temporarily fail when the limit is reached.
+## CI and Infrastructure
 
----
+GitHub Actions runs on pushes and pull requests to `main`: it checks the API health endpoint, type-checks and builds the frontend, and builds both Docker images on `main`. It does not push images or deploy.
 
-## 📌 Current Scope and Limitations
+`infra/main.tf` is a starting point defining ECR repositories, an ECS cluster, an S3 bucket and a CloudFront distribution. It does not yet define ECS services or the access policy CloudFront needs for S3, so it is not a complete deployment.
 
-- The application currently works with public GitHub profile and repository information.
-- Repository retrieval is limited to the first 100 results.
-- Language analytics are based on the primary language reported for each repository, rather than actual code-line percentages.
-- Portfolio generation produces a standalone HTML file.
-- The project does not currently have a backend or database.
-- API availability and rate limits depend on GitHub.
+## Known Limitations
 
----
+- Analytics cover at most 100 repositories per user.
+- Language counts use each repository's primary language, not lines of code.
+- The dashboard calls the API at a hardcoded `http://localhost:8000`.
+- Cached bullets and audits are keyed by repository name only, so users with same-named repositories can get each other's results.
+- The in-memory cache does not expire until the API restarts.
+- The API has no authentication or rate limiting and allows all origins. Do not expose it publicly as is.
+- There are no automated tests yet.
 
-## 🚀 Future Enhancements
+## Roadmap
 
-Some improvements planned for future development:
+| Phase | Built | Planned |
+|---|---|---|
+| **0. Monorepo** | `apps/web`, `apps/api`, Docker Compose with Redis | Shared package, workspaces, PostgreSQL |
+| **1. Backend** | Async GitHub client, caching | Retries, rate limiter, byte-level language stats, commit and PR data, OAuth, background jobs |
+| **2. Dashboard** | Tabbed dashboard, repository cards | Charts, commit heatmap, developer comparison, TanStack Query |
+| **3. AI suite** | All 5 features, based on repository metadata | Analysis of READMEs, commits and code; embeddings-based RAG with citations; generated architecture diagrams from code |
+| **4. Portfolio** | `/p/<username>`, browser print-to-PDF | Server-side PDF rendering, social preview images |
+| **5. DevOps** | Dockerfiles, CI build checks, partial Terraform | Linting and tests in CI, image push to ECR, ECS or App Runner deployment, networking |
+| **6. Polish** | Documentation | End-to-end tests, benchmarks, live demo |
 
-- More detailed repository analytics and contribution insights.
-- Improved developer comparison with additional metrics.
-- Enhanced portfolio templates and customization.
-- Better portfolio styling and downloadable formats.
-- Improved error handling and loading states.
-- More advanced GitHub activity visualizations.
-- Improved mobile responsiveness.
+## Author
 
----
+**Akanksha Dwivedi**, B.Tech Computer Science and Engineering student
 
-## 🎯 Project Objective
-
-GitVerse was developed as a hands-on project to explore frontend development, JavaScript, API integration, and data visualization.
-
-The main objective is to make GitHub profile information easier to understand and present by transforming raw profile and repository data into meaningful visual insights.
-
-Through this project, I explored:
-- Working with REST APIs and asynchronous JavaScript.
-- Fetching and processing JSON data.
-- DOM manipulation and dynamic UI rendering.
-- Data visualization using Chart.js.
-- Animations using GSAP.
-- Generating downloadable HTML content using JavaScript Blob APIs.
-
----
-
-## 👩‍💻 Author
-
-**Akanksha Dwivedi**
-
-B.Tech Computer Science and Engineering Student
-
-- GitHub: [Akanksha-1708](https://github.com/Akanksha-1708)
-- Project Repository: [GitVerse](https://github.com/Akanksha-1708/GitVerse)
-
----
-
-⭐ If you find this project interesting, consider giving the repository a star!
+GitHub: [@Akanksha-1708](https://github.com/Akanksha-1708)
