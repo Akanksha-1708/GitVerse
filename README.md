@@ -1,8 +1,22 @@
 # GitVerse 2.0 🌌
 
+[![CI/CD Pipeline](https://github.com/Akanksha-1708/GitVerse/actions/workflows/deploy.yml/badge.svg)](https://github.com/Akanksha-1708/GitVerse/actions)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
+[![Gemini 2.5 Flash](https://img.shields.io/badge/Gemini-2.5_Flash-4285F4?logo=google)](https://ai.google.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](https://www.docker.com/)
+
 **AI-powered GitHub developer analytics and portfolio platform.**
 
 Enter a GitHub username to see its profile metrics and top repositories, then use Gemini to draft resume bullets, review a project, chat about the developer's work, or practise interview questions. Every profile also gets a shareable portfolio page that can be saved as a PDF.
+
+## Screenshots
+
+### Analytics Dashboard
+![GitVerse 2.0 Analytics Dashboard](docs/screenshots/dashboard.png)
+
+### Shareable Developer Portfolio (`/p/[username]`)
+![GitVerse 2.0 Public Portfolio Page](docs/screenshots/portfolio.png)
 
 ## Features
 
@@ -65,7 +79,8 @@ gitverse/
 │           ├── app/          # Dashboard and /p/[username]
 │           ├── components/
 │           └── types/
-├── infra/main.tf             # AWS resource definitions
+├── docs/screenshots/           # README screenshots
+├── infra/main.tf               # AWS resource definitions
 ├── legacy/                   # Original HTML/CSS/JS version
 ├── .github/workflows/        # CI pipeline
 └── docker-compose.yml
