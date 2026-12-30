@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 type TabType = "overview" | "persona" | "bullets" | "audit" | "chat" | "interview";
 
 interface PersonaData {
@@ -89,7 +91,7 @@ export default function HomePage() {
     const start = performance.now();
 
     try {
-      const res = await fetch(`http://localhost:8000/api/developer/${encodeURIComponent(cleanUser)}`);
+      const res = await fetch(`${API_BASE}/api/developer/${encodeURIComponent(cleanUser)}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.detail || "User not found");
 
@@ -117,7 +119,7 @@ export default function HomePage() {
 
   const loadPersona = async (user: string) => {
     try {
-      const res = await fetch(`http://localhost:8000/api/ai/persona/${encodeURIComponent(user)}`);
+      const res = await fetch(`${API_BASE}/api/ai/persona/${encodeURIComponent(user)}`);
       const json = await res.json();
       if (json.success) setPersona(json.persona);
     } catch {}
@@ -127,7 +129,7 @@ export default function HomePage() {
     setSelectedRepo(repoName);
     setAiLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/api/ai/resume-bullets", {
+      const res = await fetch(`${API_BASE}/api/ai/resume-bullets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_name: repoName, description: desc || "", language: lang || "TypeScript" }),
@@ -149,7 +151,7 @@ export default function HomePage() {
     setSelectedRepo(repo.name);
     setAiLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/api/ai/repo-audit", {
+      const res = await fetch(`${API_BASE}/api/ai/repo-audit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -180,7 +182,7 @@ export default function HomePage() {
     setAiLoading(true);
 
     try {
-      const res = await fetch("http://localhost:8000/api/ai/chat", {
+      const res = await fetch(`${API_BASE}/api/ai/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -218,7 +220,7 @@ export default function HomePage() {
 
     try {
       const excludeQuestions = append ? interviewQuestions.map((q) => q.question) : [];
-      const res = await fetch("http://localhost:8000/api/ai/interview-prep", {
+      const res = await fetch(`${API_BASE}/api/ai/interview-prep`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -242,7 +244,7 @@ export default function HomePage() {
 
     setEvaluatingIdx(index);
     try {
-      const res = await fetch("http://localhost:8000/api/ai/evaluate-answer", {
+      const res = await fetch(`${API_BASE}/api/ai/evaluate-answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, user_answer: answer, project }),
