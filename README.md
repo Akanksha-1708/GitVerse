@@ -8,6 +8,10 @@
 
 **AI-powered GitHub developer analytics and portfolio platform.**
 
+**Live Demo:** [https://git-verse-kappa.vercel.app](https://git-verse-kappa.vercel.app) · **API Docs:** [https://gitverse-jtm5.onrender.com/docs](https://gitverse-jtm5.onrender.com/docs)
+
+*(Note: The free Render backend spins down after 15 minutes of inactivity, so the first request may take 30–50 seconds to wake up.)*
+
 Enter a GitHub username to see its profile metrics and top repositories, then use Gemini to draft resume bullets, review a project, chat about the developer's work, or practise interview questions. Every profile also gets a shareable portfolio page that can be saved as a PDF.
 
 ## Screenshots
@@ -187,7 +191,6 @@ GitHub Actions runs on pushes and pull requests to `main`: it checks the API hea
 
 - Analytics cover at most 100 repositories per user.
 - Language counts use each repository's primary language, not lines of code.
-- The dashboard calls the API at a hardcoded `http://localhost:8000`.
 - Cached bullets and audits are keyed by repository name only, so users with same-named repositories can get each other's results.
 - The in-memory cache does not expire until the API restarts.
 - The API has no authentication or rate limiting and allows all origins. Do not expose it publicly as is.
@@ -203,7 +206,7 @@ GitHub Actions runs on pushes and pull requests to `main`: it checks the API hea
 | **3. AI suite** | All 5 features, based on repository metadata | Analysis of READMEs, commits and code; embeddings-based RAG with citations; generated architecture diagrams from code |
 | **4. Portfolio** | `/p/<username>`, browser print-to-PDF | Server-side PDF rendering, social preview images |
 | **5. DevOps** | Dockerfiles, CI build checks, partial Terraform | Linting and tests in CI, image push to ECR, ECS or App Runner deployment, networking |
-| **6. Polish** | Documentation | End-to-end tests, benchmarks, live demo |
+| **6. Polish** | Documentation, live demo (Vercel + Render) | End-to-end tests, benchmarks |
 
 ## Author
 
